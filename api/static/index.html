@@ -1,0 +1,1229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Playlist2Prep — Turn any playlist into a searchable study guide</title>
+<meta name="description" content="Add a YouTube playlist, ask your doubt, and jump to the exact second it was explained." />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#127891;</text></svg>" />
+<script>
+  // Apply saved or system theme before first paint to avoid a flash.
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem("p2p-theme"); } catch (e) {}
+    if (t !== "light" && t !== "dark") {
+      t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  /* ================= design tokens ================= */
+  :root {
+    color-scheme: light;
+    --grad:        linear-gradient(135deg, #6d5efc 0%, #8b5cf6 52%, #1fb6e8 100%);
+    --accent:      #6d5efc;
+    --accent-hover:#5b4be8;
+    --accent-2:    #0ea5d6;
+    --accent-dim:  rgba(109, 94, 252, .12);
+    --accent-glow: rgba(109, 94, 252, .35);
+
+    --bg:          #eef0ff;
+    --bg-soft:     rgba(255,255,255,.5);
+    --blob-1:      rgba(139, 124, 255, .45);
+    --blob-2:      rgba(56, 189, 248, .38);
+    --blob-3:      rgba(244, 114, 182, .22);
+
+    --glass:       rgba(255,255,255,.58);
+    --glass-strong:rgba(255,255,255,.82);
+    --panel:       var(--glass);
+    --panel-2:     rgba(255,255,255,.45);
+    --border:      rgba(109, 94, 252, .14);
+    --border-lit:  rgba(109, 94, 252, .28);
+    --glass-edge:  rgba(255,255,255,.75);
+
+    --text:        #17152e;
+    --text-dim:    #4a4868;
+    --text-faint:  #6c6a8c;
+
+    --ok:          #059669;
+    --amber:       #a15c07;
+    --amber-bg:    rgba(251, 191, 36, .16);
+    --amber-line:  rgba(217, 119, 6, .3);
+    --red:         #dc2626;
+    --red-bg:      rgba(239, 68, 68, .12);
+
+    --shadow-sm:   0 1px 2px rgba(40, 32, 110, .06);
+    --shadow-md:   0 8px 24px -8px rgba(40, 32, 110, .18);
+    --shadow-lg:   0 30px 70px -20px rgba(40, 32, 110, .35);
+    --ring:        0 0 0 4px rgba(109, 94, 252, .18);
+    --blur:        blur(18px) saturate(160%);
+    --radius:      16px;
+    --radius-sm:   10px;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --accent:      #9a8cff;
+    --accent-hover:#b3a8ff;
+    --accent-2:    #3cd0f5;
+    --accent-dim:  rgba(154, 140, 255, .16);
+    --accent-glow: rgba(124, 108, 255, .45);
+
+    --bg:          #080914;
+    --bg-soft:     rgba(255,255,255,.04);
+    --blob-1:      rgba(99, 84, 240, .42);
+    --blob-2:      rgba(14, 165, 233, .26);
+    --blob-3:      rgba(217, 70, 239, .18);
+
+    --glass:       rgba(22, 24, 46, .55);
+    --glass-strong:rgba(26, 28, 54, .82);
+    --panel:       var(--glass);
+    --panel-2:     rgba(255,255,255,.04);
+    --border:      rgba(255,255,255,.09);
+    --border-lit:  rgba(255,255,255,.2);
+    --glass-edge:  rgba(255,255,255,.14);
+
+    --text:        #eef0ff;
+    --text-dim:    #b6badb;
+    --text-faint:  #8c91b6;
+
+    --ok:          #34d399;
+    --amber:       #fcd34d;
+    --amber-bg:    rgba(251, 191, 36, .1);
+    --amber-line:  rgba(251, 191, 36, .28);
+    --red:         #fb7185;
+    --red-bg:      rgba(244, 63, 94, .14);
+
+    --shadow-sm:   0 1px 2px rgba(0,0,0,.4);
+    --shadow-md:   0 10px 30px -10px rgba(0,0,0,.65);
+    --shadow-lg:   0 34px 80px -20px rgba(0,0,0,.8);
+    --ring:        0 0 0 4px rgba(154, 140, 255, .22);
+  }
+
+  /* ================= base ================= */
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Inter, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color .25s, color .25s;
+  }
+  /* soft colour wash behind the glass */
+  body::before {
+    content: "";
+    position: fixed; inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(620px 460px at 8% -6%,  var(--blob-1), transparent 70%),
+      radial-gradient(560px 460px at 96% 6%,  var(--blob-2), transparent 70%),
+      radial-gradient(620px 520px at 55% 108%, var(--blob-3), transparent 70%);
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* shared glass surface */
+  .glass, .search, .stats, .result, .answer, #playerWrap, .modal-card,
+  .top-nav, .chip, .empty-state, .weak-note, button.explain, footer {
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
+  }
+
+  /* ================= header ================= */
+  header { background: transparent; border: 0; }
+  .header-inner {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 18px 24px 8px;
+  }
+  .top-nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px 10px 16px;
+    margin-bottom: 52px;
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-top-color: var(--glass-edge);
+    border-radius: 18px;
+    box-shadow: var(--shadow-md);
+  }
+  .top-actions { display: flex; align-items: center; gap: 10px; }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 11px;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+  .brand::before {
+    content: "";
+    width: 30px; height: 30px;
+    border-radius: 9px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h12M3 12h7M3 18h7'/%3E%3Cpath d='M14 13.5l7 4.5-7 4.5z' fill='white'/%3E%3C/svg%3E") center / 17px no-repeat, var(--grad);
+    box-shadow: 0 6px 16px -4px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  h1 {
+    margin: 0;
+    max-width: 760px;
+    font-size: clamp(32px, 5vw, 52px);
+    font-weight: 750;
+    letter-spacing: -0.04em;
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+  h1 em { font-style: normal; }
+  .tagline {
+    margin: 18px 0 0;
+    color: var(--text-dim);
+    font-size: 17px;
+    max-width: 620px;
+  }
+  .stats {
+    display: inline-flex;
+    flex-wrap: wrap;
+    margin-top: 30px;
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-top-color: var(--glass-edge);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-md);
+    font-size: 13px;
+    color: var(--text-faint);
+    overflow: hidden;
+  }
+  .stats span { padding: 12px 24px; border-right: 1px solid var(--border); }
+  .stats span:last-child { border-right: 0; }
+  .stats b {
+    display: block;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    background: var(--grad);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  @media (max-width: 520px) {
+    .stats { display: flex; }
+    .stats span { flex: 1 1 33%; padding: 10px 12px; }
+    .top-nav { margin-bottom: 36px; }
+  }
+
+  /* ================= layout ================= */
+  main {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 28px 24px 80px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 32px;
+    align-items: start;
+  }
+  @media (max-width: 940px) {
+    main { grid-template-columns: 1fr; gap: 24px; padding-top: 20px; }
+    .player-col { order: -1; }
+  }
+
+  /* ================= search ================= */
+  .search {
+    display: flex;
+    gap: 10px;
+    background: var(--glass-strong);
+    border: 1px solid var(--border-lit);
+    border-top-color: var(--glass-edge);
+    border-radius: var(--radius);
+    padding: 7px 7px 7px 18px;
+    box-shadow: var(--shadow-md);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .search:focus-within { border-color: var(--accent); box-shadow: var(--ring), var(--shadow-md); }
+  .search svg { flex: none; align-self: center; color: var(--accent); }
+  input[type=text] {
+    flex: 1;
+    min-width: 0;
+    padding: 11px 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+  }
+  input[type=text]:focus, input[type=text]:focus-visible { outline: none; }
+  input[type=text]::placeholder { color: var(--text-faint); }
+  button.ask {
+    flex: none;
+    min-width: 80px;
+    padding: 10px 22px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--grad);
+    color: #fff;
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+    box-shadow: 0 8px 20px -6px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,.3);
+    transition: filter .15s, transform .15s, opacity .15s;
+  }
+  button.ask:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+  button.ask:disabled { opacity: .6; cursor: default; }
+
+  /* ================= chips ================= */
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .chip {
+    border: 1px solid var(--border);
+    border-top-color: var(--glass-edge);
+    background: var(--glass);
+    color: var(--text-dim);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    transition: border-color .15s, color .15s, background .15s, transform .15s;
+  }
+  .chip:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); transform: translateY(-1px); }
+
+  /* ================= section label ================= */
+  .label {
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--text);
+    margin: 34px 0 12px;
+    letter-spacing: -0.01em;
+  }
+
+  /* ================= answer ================= */
+  #explainWrap { margin-top: 4px; }
+  .answer {
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-top-color: var(--glass-edge);
+    border-left: 3px solid var(--ok);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-md);
+    padding: 18px 20px;
+    margin-top: 14px;
+    white-space: pre-wrap;
+    font-size: 15px;
+    line-height: 1.7;
+  }
+  .answer.refused { border-left-color: var(--amber); background: var(--amber-bg); }
+  .answer.idle { border-left-color: var(--border-lit); color: var(--text-dim); }
+  .refusal-note {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--amber-line);
+    font-size: 13px;
+    color: var(--text-dim);
+    white-space: normal;
+  }
+  .cite {
+    display: inline-block;
+    background: var(--accent-dim);
+    color: var(--accent);
+    border-radius: 6px;
+    padding: 0 7px;
+    margin: 0 1px;
+    font-size: 12.5px;
+    font-weight: 650;
+    cursor: pointer;
+    vertical-align: 1px;
+    transition: background .12s, color .12s;
+  }
+  .cite:hover { background: var(--accent); color: #fff; }
+
+  /* ================= results ================= */
+  .empty-state {
+    background: var(--glass);
+    border: 1px dashed var(--border-lit);
+    border-radius: var(--radius);
+    padding: 36px 20px;
+    color: var(--text-faint);
+    text-align: center;
+  }
+  .result {
+    display: grid;
+    grid-template-columns: 30px 1fr auto;
+    gap: 5px 14px;
+    width: 100%;
+    text-align: left;
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-top-color: var(--glass-edge);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+    transition: border-color .15s, box-shadow .15s, background .15s, transform .15s;
+  }
+  .result:hover { border-color: var(--border-lit); box-shadow: var(--shadow-md); transform: translateY(-1px); }
+  .result.active {
+    border-color: var(--accent);
+    background: var(--glass-strong);
+    box-shadow: 0 0 0 1px var(--accent), 0 14px 32px -10px var(--accent-glow);
+  }
+  .result .n {
+    grid-row: 1;
+    width: 30px; height: 30px;
+    display: grid; place-items: center;
+    background: var(--accent-dim); color: var(--accent);
+    border-radius: 9px; font-size: 13px; font-weight: 700;
+  }
+  .result.active .n { background: var(--grad); color: #fff; }
+  .result .title {
+    grid-row: 1;
+    align-self: center;
+    font-size: 14.5px; font-weight: 600;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .result .at {
+    grid-row: 1;
+    align-self: center;
+    font-variant-numeric: tabular-nums;
+    background: var(--grad); color: #fff;
+    border-radius: 999px; padding: 2px 12px;
+    font-size: 12.5px; font-weight: 650;
+    box-shadow: 0 4px 12px -4px var(--accent-glow);
+  }
+  .result .preview {
+    grid-column: 2 / 4; grid-row: 2;
+    color: var(--text-faint); font-size: 13.5px; line-height: 1.55;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .weak-note {
+    background: var(--amber-bg);
+    border: 1px solid var(--amber-line);
+    border-radius: 12px;
+    padding: 12px 15px;
+    margin-bottom: 12px;
+    color: var(--amber);
+    font-size: 13.5px;
+  }
+  button.explain {
+    display: inline-flex; align-items: center; gap: 8px;
+    margin-top: 6px;
+    padding: 10px 18px;
+    border: 1px solid var(--border-lit);
+    border-top-color: var(--glass-edge);
+    border-radius: 11px;
+    background: var(--glass);
+    color: var(--text);
+    font: inherit; font-size: 14px; font-weight: 600;
+    box-shadow: var(--shadow-sm);
+    cursor: pointer;
+    transition: border-color .15s, color .15s, background .15s, transform .15s;
+  }
+  button.explain:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); transform: translateY(-1px); }
+  button.explain:disabled { opacity: .6; cursor: default; }
+
+  /* ================= player ================= */
+  .player-col { position: sticky; top: 24px; }
+  #playerWrap {
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-top-color: var(--glass-edge);
+    border-radius: 20px;
+    box-shadow: var(--shadow-lg);
+    padding: 8px;
+    overflow: hidden;
+  }
+  #playerBox { aspect-ratio: 16/9; border-radius: 13px; overflow: hidden; background: var(--panel-2); }
+  #playerBox iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .placeholder {
+    height: 100%;
+    display: grid; place-items: center; align-content: center; gap: 14px;
+    padding: 26px; text-align: center;
+    color: var(--text-faint); font-size: 14px;
+    background:
+      radial-gradient(260px 160px at 50% 40%, var(--accent-dim), transparent 70%);
+  }
+  .placeholder .big {
+    width: 56px; height: 56px;
+    display: grid; place-items: center;
+    border-radius: 50%;
+    background: var(--grad);
+    color: #fff;
+    font-size: 18px;
+    padding-left: 4px;
+    box-shadow: 0 12px 28px -8px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  #nowPlaying {
+    padding: 12px 12px 6px;
+    font-size: 13px;
+    color: var(--text-dim);
+    display: flex; align-items: center; gap: 9px;
+  }
+  #nowPlaying .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border-lit); flex: none; }
+  #nowPlaying.live .dot { background: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 25%, transparent); }
+
+  /* ================= loading shimmer ================= */
+  .shimmer { position: relative; overflow: hidden; }
+  .shimmer::after {
+    content: "";
+    position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--glass-edge) 55%, transparent), transparent);
+    animation: sweep 1.3s infinite;
+  }
+  @keyframes sweep { to { transform: translateX(100%); } }
+  .skel { height: 13px; border-radius: 12px; background: var(--bg-soft); border: 1px solid var(--border); margin-bottom: 10px; }
+  .skel:last-child { width: 62%; margin-bottom: 0; }
+  #results.shimmer .skel { width: 100%; }
+
+  footer {
+    max-width: 1180px;
+    margin: 0 auto 32px;
+    padding: 18px 24px;
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-top-color: var(--glass-edge);
+    border-radius: var(--radius);
+    text-align: center;
+    color: var(--text-faint);
+    font-size: 13px;
+  }
+  @media (min-width: 1230px) { footer { max-width: 1132px; } }
+  @media (max-width: 1230px) { footer { margin-left: 24px; margin-right: 24px; } }
+  footer a { color: var(--text-dim); }
+
+  /* ================= buttons & theme toggle ================= */
+  .ingest-nav-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--grad);
+    color: #fff;
+    border: 0;
+    border-radius: 11px;
+    padding: 8px 15px;
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 650;
+    box-shadow: 0 8px 20px -8px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,.3);
+    cursor: pointer;
+    transition: filter .15s, transform .15s;
+  }
+  .ingest-nav-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .theme-toggle {
+    width: 38px; height: 38px;
+    display: grid; place-items: center;
+    border-radius: 11px;
+    border: 1px solid var(--border-lit);
+    background: var(--glass);
+    color: var(--text);
+    cursor: pointer;
+    transition: border-color .15s, color .15s, background .15s;
+  }
+  .theme-toggle:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+  .theme-toggle svg { width: 18px; height: 18px; }
+  .theme-toggle .icon-sun { display: none; }
+  :root[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+  :root[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
+
+  /* ================= modal ================= */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(12, 10, 40, 0.5);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    z-index: 999;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+  }
+  .modal-backdrop[hidden] { display: none !important; }
+  .modal-card {
+    background: var(--glass-strong);
+    border: 1px solid var(--border-lit);
+    border-top-color: var(--glass-edge);
+    border-radius: 22px;
+    width: 100%;
+    max-width: 560px;
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+    box-shadow: var(--shadow-lg);
+  }
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 18px 22px;
+    border-bottom: 1px solid var(--border);
+  }
+  .modal-header h3 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+  .modal-close {
+    background: transparent;
+    border: 0;
+    color: var(--text-faint);
+    font-size: 22px;
+    cursor: pointer;
+    line-height: 1;
+    width: 34px; height: 34px;
+    border-radius: 10px;
+  }
+  .modal-close:hover { color: var(--text); background: var(--accent-dim); }
+  .modal-body { padding: 22px; }
+  .form-group { margin-bottom: 16px; }
+  .form-group label { display: block; font-size: 13.5px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+  .form-control {
+    width: 100%;
+    background: var(--panel-2);
+    border: 1px solid var(--border-lit);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+  }
+  .form-control::placeholder { color: var(--text-faint); }
+  .form-control:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
+  .form-help { font-size: 12.5px; color: var(--text-faint); margin-top: 6px; }
+  .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
+  .btn-secondary {
+    background: var(--panel-2);
+    border: 1px solid var(--border-lit);
+    color: var(--text);
+    border-radius: var(--radius-sm);
+    padding: 9px 16px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-primary {
+    background: var(--grad);
+    border: 0;
+    color: #fff;
+    border-radius: var(--radius-sm);
+    padding: 9px 20px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 650;
+    box-shadow: 0 8px 20px -8px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,.3);
+    cursor: pointer;
+    transition: filter .15s;
+  }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+  .btn-primary:disabled { opacity: .6; cursor: default; }
+
+  /* progress tracker */
+  .ingest-progress-box {
+    margin-top: 18px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+  }
+  .progress-bar-wrap { background: var(--border); height: 8px; border-radius: 999px; overflow: hidden; margin: 12px 0; }
+  .progress-bar-fill { background: var(--grad); height: 100%; width: 0%; border-radius: 999px; transition: width .3s ease; }
+  .stage-badge {
+    display: inline-block;
+    padding: 2px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 650;
+    background: var(--accent-dim);
+    color: var(--accent);
+  }
+  .stage-badge.done  { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+  .stage-badge.error { background: var(--red-bg); color: var(--red); }
+  .log-console {
+    background: rgba(8, 9, 20, .88);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 11.5px;
+    color: #b6bcdc;
+    height: 120px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin-top: 10px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="top-nav">
+      <div class="brand">Playlist2Prep</div>
+      <div class="top-actions">
+        <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark mode" title="Switch theme">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        </button>
+      <button class="ingest-nav-btn" id="openIngestModalBtn" type="button">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        Add playlist
+      </button>
+      </div>
+    </div>
+    <h1>Turn any playlist into a searchable study guide.</h1>
+    <p class="tagline">
+      Add a YouTube playlist, then ask your doubt in Hinglish or English. Playlist2Prep finds
+      the exact second it was explained and plays it, so you stop scrubbing through hours of video.
+    </p>
+    <div class="stats">
+      <span><b id="statLectures">—</b> lectures</span>
+      <span><b id="statHours">—</b> hours indexed</span>
+      <span><b id="statChunks">—</b> searchable moments</span>
+    </div>
+  </div>
+</header>
+
+<div id="ingestModal" class="modal-backdrop" hidden>
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3>Add a video or playlist</h3>
+      <button class="modal-close" id="closeIngestModalBtn" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <form id="ingestForm">
+        <div class="form-group">
+          <label for="ingestUrl">YouTube URL</label>
+          <input class="form-control" type="url" id="ingestUrl" required
+                 placeholder="https://www.youtube.com/playlist?list=... or watch?v=..." />
+          <div class="form-help">Paste a playlist link or a single video link.</div>
+        </div>
+        <div class="form-group">
+          <label for="ingestLimit">Video limit (optional)</label>
+          <input class="form-control" type="number" id="ingestLimit" min="0" max="500" placeholder="0 = ingest all videos" />
+          <div class="form-help">Index only the first N videos. Handy for a quick test.</div>
+        </div>
+        <div class="modal-footer" id="ingestFormFooter">
+          <button type="button" class="btn-secondary" id="cancelIngestBtn">Cancel</button>
+          <button type="submit" class="btn-primary" id="startIngestBtn">Start indexing</button>
+        </div>
+      </form>
+
+      <div id="ingestProgressSection" class="ingest-progress-box" hidden>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-weight:600; font-size:13px;" id="ingestStageTitle">Indexing progress</span>
+          <span class="stage-badge" id="ingestStageBadge">Running</span>
+        </div>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill" id="ingestProgressBar"></div>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-faint); margin-bottom:6px;">
+          <span id="ingestProgressCount">0 / 0 videos</span>
+          <span id="ingestProgressPct">0%</span>
+        </div>
+        <div style="font-size:12.5px; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:8px;" id="ingestCurrentTitle"></div>
+        <div class="log-console" id="ingestLogConsole"></div>
+        <div style="display:flex; justify-content:flex-end; margin-top:12px;" id="ingestDoneFooter" hidden>
+          <button type="button" class="btn-secondary" id="dismissIngestBtn">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<main>
+  <section>
+    <form id="askForm">
+      <div class="search">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>
+        </svg>
+        <input id="q" type="text" maxlength="500" autocomplete="off" autofocus
+               placeholder="memoization aur tabulation ka difference kahan explain kiya hai?" />
+        <button class="ask" id="askBtn" type="submit">Ask</button>
+      </div>
+    </form>
+
+    <div class="examples" id="examples"></div>
+
+    <div class="label" id="resultsLabel">Best moments for your question</div>
+    <div id="results" class="empty-state">
+      Ask a question and the best moments show up here. Click one to start playing.
+    </div>
+
+    <div id="explainWrap" hidden>
+      <button class="explain" id="explainBtn" type="button">
+        <span>✨</span> Summarise these in one paragraph
+      </button>
+      <div id="answer" hidden></div>
+    </div>
+  </section>
+
+  <section class="player-col">
+    <div id="playerWrap">
+      <div id="playerBox">
+        <div class="placeholder">
+          <div class="big">▶</div>
+          <div>Pick a moment and the lecture plays here,<br>right at the second it starts.</div>
+        </div>
+      </div>
+      <div id="nowPlaying"><span class="dot"></span><span id="nowText">Nothing playing yet</span></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Answers come only from your indexed lectures. If a topic isn't covered, Playlist2Prep says so instead of guessing.
+</footer>
+
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+const EXAMPLES = [
+  "memoization aur tabulation ka difference",
+  "sliding window kab use kare",
+  "number of islands kaise solve kare",
+  "dijkstra kaise kaam karta hai",
+  "aggressive cows problem",
+  "recursion ka template",
+];
+
+const $ = (id) => document.getElementById(id);
+const form = $("askForm"), input = $("q"), askBtn = $("askBtn");
+const resultsEl = $("results");
+const nowText = $("nowText"), nowPlaying = $("nowPlaying");
+
+// ---------- stats ----------
+function refreshStats() {
+  fetch("/meta").then(r => r.json()).then(m => {
+    $("statLectures").textContent = m.lectures;
+    $("statHours").textContent = m.hours;
+  }).catch(() => {});
+  fetch("/stats").then(r => r.json()).then(s => {
+    $("statChunks").textContent = (s.chunks || 0).toLocaleString();
+  }).catch(() => {});
+}
+refreshStats();
+
+// ---------- example chips ----------
+EXAMPLES.forEach(text => {
+  const b = document.createElement("button");
+  b.className = "chip"; b.type = "button"; b.textContent = text;
+  b.onclick = () => { input.value = text; form.requestSubmit(); };
+  $("examples").appendChild(b);
+});
+
+// ---------- YouTube player ----------
+let player = null;          // created lazily, on the first jump
+let apiReady = false;       // the IFrame API script has loaded
+let apiBlocked = false;     // ...or an extension stopped it arriving
+let pending = null;         // a jump requested before either was true
+let currentVideo = null;
+
+// The API calls this global itself once it has loaded.
+function onYouTubeIframeAPIReady() {
+  apiReady = true;
+  if (pending) { const p = pending; pending = null; jump(p.v, p.s, p.t, p.el); }
+}
+
+// Ad and privacy blockers commonly block youtube.com/iframe_api outright. If
+// it has not arrived after a few seconds, say so instead of silently queuing
+// clicks that will never fire.
+setTimeout(() => {
+  if (!apiReady) {
+    apiBlocked = true;
+    nowText.textContent = "YouTube player blocked — timestamps still open on YouTube.";
+    if (pending) { const p = pending; pending = null; openOnYouTube(p.v, p.s); }
+  }
+}, 6000);
+
+function openOnYouTube(videoId, seconds) {
+  window.open(`https://www.youtube.com/watch?v=${videoId}&t=${Math.floor(seconds)}s`, "_blank", "noopener");
+}
+
+function jump(videoId, seconds, title, el) {
+  // Queue until the API script is in. It loads from youtube.com, so on a slow
+  // connection the first click can easily beat it.
+  if (apiBlocked) { openOnYouTube(videoId, seconds); return; }
+  if (!apiReady) { pending = { v: videoId, s: seconds, t: title, el }; return; }
+
+  if (!player) {
+    // Create the player WITH the video. Constructing an empty YT.Player builds
+    // an iframe pointing at an invalid embed URL, and every later
+    // loadVideoById on it fails silently.
+    player = new YT.Player("playerBox", {
+      videoId: videoId,
+      playerVars: { rel: 0, modestbranding: 1, playsinline: 1, start: Math.floor(seconds), autoplay: 1 },
+      events: {
+        onReady: (e) => e.target.playVideo(),
+        onError: (e) => showPlayerError(videoId, seconds, e.data),
+      },
+    });
+    currentVideo = videoId;
+  } else if (currentVideo === videoId) {
+    player.seekTo(seconds, true);       // same lecture: instant in-page seek
+    player.playVideo();
+  } else {
+    player.loadVideoById({ videoId: videoId, startSeconds: seconds });
+    currentVideo = videoId;
+  }
+
+  nowText.textContent = `${title} — ${fmt(seconds)}`;
+  nowPlaying.classList.add("live");
+  document.querySelectorAll(".result.active").forEach(n => n.classList.remove("active"));
+  if (el) el.classList.add("active");
+  if (window.innerWidth <= 940) {
+    document.getElementById("playerWrap").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+}
+
+// Embedding can be blocked per-video, and extensions block the iframe outright.
+// Either way, give the viewer a working link rather than a dead black box.
+function showPlayerError(videoId, seconds, code) {
+  const url = `https://www.youtube.com/watch?v=${videoId}&t=${Math.floor(seconds)}s`;
+  nowText.innerHTML = `Can't play here (error ${code}). `
+    + `<a href="${url}" target="_blank" rel="noopener" style="color:var(--accent)">Open on YouTube ↗</a>`;
+  nowPlaying.classList.remove("live");
+}
+
+function fmt(t) {
+  t = Math.max(0, Math.floor(t));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  const mm = String(m).padStart(2, "0"), ss = String(s).padStart(2, "0");
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+// ---------- search (no LLM: instant, free, unlimited) ----------
+let lastQuery = "";
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const question = input.value.trim();
+  if (!question) return;
+  lastQuery = question;
+
+  askBtn.disabled = true; askBtn.textContent = "…";
+  $("explainWrap").hidden = true;
+  $("answer").hidden = true;
+  resultsEl.className = "shimmer";
+  resultsEl.innerHTML = '<div class="skel" style="height:58px"></div>'
+                      + '<div class="skel" style="height:58px"></div>'
+                      + '<div class="skel" style="height:58px"></div>';
+
+  try {
+    const res = await fetch("/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `Something went wrong (${res.status})`);
+    renderResults(data);
+  } catch (err) {
+    resultsEl.className = "empty-state";
+    resultsEl.textContent = String(err.message || err);
+  } finally {
+    askBtn.disabled = false; askBtn.textContent = "Ask";
+  }
+});
+
+function renderResults(data) {
+  const results = data.results || [];
+  resultsEl.className = "";
+  resultsEl.innerHTML = "";
+
+  if (!results.length) {
+    resultsEl.className = "empty-state";
+    resultsEl.textContent = "No match in your lectures. Try different words, or add the playlist that covers this topic.";
+    return;
+  }
+
+  // Weak top match: show the results anyway, but say so. A ranked list the
+  // student can dismiss at a glance beats a confident wrong sentence.
+  if (!data.confident) {
+    const note = document.createElement("div");
+    note.className = "weak-note";
+    note.textContent = "No strong match. These are the closest moments, but this topic may not be covered directly.";
+    resultsEl.appendChild(note);
+  }
+
+  results.forEach((r, i) => {
+    const b = document.createElement("button");
+    b.className = "result"; b.type = "button";
+    b.innerHTML = `<span class="n">${i + 1}</span><span class="title"></span>`
+                + `<span class="at">${r.timestamp}</span><span class="preview"></span>`;
+    b.querySelector(".title").textContent = r.title;
+    b.querySelector(".preview").textContent = r.preview;
+    b.onclick = () => jump(r.video_id, r.start_sec, r.title, b);
+    resultsEl.appendChild(b);
+  });
+
+  // Autoplay the best match so the page does something immediately.
+  jump(results[0].video_id, results[0].start_sec, results[0].title, resultsEl.querySelector(".result"));
+
+  $("explainWrap").hidden = false;
+  $("explainBtn").disabled = false;
+  $("explainBtn").innerHTML = "<span>✨</span> Summarise these in one paragraph";
+}
+
+// ---------- optional AI summary ----------
+$("explainBtn").addEventListener("click", async () => {
+  const btn = $("explainBtn"), answerEl = $("answer");
+  btn.disabled = true; btn.innerHTML = "<span>✨</span> Writing…";
+  answerEl.hidden = false;
+  answerEl.className = "answer idle shimmer";
+  answerEl.innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
+
+  try {
+    const res = await fetch("/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: lastQuery })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `Error ${res.status}`);
+    renderAnswer(data);
+    btn.hidden = true;
+  } catch (err) {
+    answerEl.className = "answer refused";
+    answerEl.textContent = String(err.message || err);
+    btn.disabled = false;
+    btn.innerHTML = "<span>✨</span> Try again";
+  }
+});
+
+function renderAnswer(result) {
+  const answerEl = $("answer");
+  const citations = result.citations || [];
+  answerEl.className = "answer" + (result.grounded ? "" : " refused");
+  answerEl.innerHTML = "";
+
+  result.answer.split(/(\[\d+\])/g).forEach(part => {
+    const m = part.match(/^\[(\d+)\]$/);
+    const c = m ? citations[Number(m[1]) - 1] : null;
+    if (c) {
+      const span = document.createElement("span");
+      span.className = "cite";
+      span.textContent = part;
+      span.title = `${c.title} @ ${c.timestamp}`;
+      span.onclick = () => jump(c.video_id, c.start_sec, c.title, null);
+      answerEl.appendChild(span);
+    } else {
+      answerEl.appendChild(document.createTextNode(part));
+    }
+  });
+
+  if (!result.grounded) {
+    const note = document.createElement("div");
+    note.className = "refusal-note";
+    note.textContent = "Your lectures don't cover this closely enough to summarise, so it won't guess. "
+      + "The moments above are still the closest matches.";
+    answerEl.appendChild(note);
+  }
+}
+
+// ---------- Ingestion Modal & Status Polling ----------
+const ingestModal = $("ingestModal");
+const openModalBtn = $("openIngestModalBtn");
+const closeModalBtn = $("closeIngestModalBtn");
+const cancelIngestBtn = $("cancelIngestBtn");
+const ingestForm = $("ingestForm");
+const ingestUrlInput = $("ingestUrl");
+const ingestLimitInput = $("ingestLimit");
+const startIngestBtn = $("startIngestBtn");
+const progressSection = $("ingestProgressSection");
+const formFooter = $("ingestFormFooter");
+const stageBadge = $("ingestStageBadge");
+const progressBar = $("ingestProgressBar");
+const progressCount = $("ingestProgressCount");
+const progressPct = $("ingestProgressPct");
+const currentTitleEl = $("ingestCurrentTitle");
+const logConsole = $("ingestLogConsole");
+const doneFooter = $("ingestDoneFooter");
+const dismissIngestBtn = $("dismissIngestBtn");
+
+let activeJobId = null;
+let pollTimer = null;
+
+function showModal() {
+  ingestModal.hidden = false;
+  if (!activeJobId) {
+    ingestUrlInput.focus();
+  }
+}
+
+function hideModal() {
+  ingestModal.hidden = true;
+  // If completed, reset the modal state for next time
+  if (stageBadge.classList.contains("done") || stageBadge.classList.contains("error")) {
+    resetIngestForm();
+  }
+}
+
+function resetIngestForm() {
+  activeJobId = null;
+  if (pollTimer) clearInterval(pollTimer);
+  progressSection.hidden = true;
+  formFooter.hidden = false;
+  doneFooter.hidden = true;
+  startIngestBtn.disabled = false;
+  startIngestBtn.textContent = "Start indexing";
+  ingestUrlInput.disabled = false;
+  ingestLimitInput.disabled = false;
+  ingestUrlInput.value = "";
+  ingestLimitInput.value = "";
+  progressBar.style.width = "0%";
+  progressCount.textContent = "0 / 0 videos";
+  progressPct.textContent = "0%";
+  currentTitleEl.textContent = "";
+  logConsole.textContent = "";
+  stageBadge.className = "stage-badge";
+  stageBadge.textContent = "Queued";
+}
+
+openModalBtn.addEventListener("click", showModal);
+closeModalBtn.addEventListener("click", hideModal);
+cancelIngestBtn.addEventListener("click", hideModal);
+ingestModal.addEventListener("click", (e) => {
+  if (e.target === ingestModal) hideModal();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !ingestModal.hidden) hideModal();
+});
+dismissIngestBtn.addEventListener("click", () => {
+  hideModal();
+  refreshStats();
+});
+
+ingestForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const url = ingestUrlInput.value.trim();
+  const limit = parseInt(ingestLimitInput.value.trim(), 10) || 0;
+  if (!url) return;
+
+  startIngestBtn.disabled = true;
+  startIngestBtn.textContent = "Submitting…";
+  ingestUrlInput.disabled = true;
+  ingestLimitInput.disabled = true;
+
+  try {
+    const res = await fetch("/api/ingest", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, limit }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Failed to start ingestion");
+
+    activeJobId = data.job_id;
+    formFooter.hidden = true;
+    progressSection.hidden = false;
+    startPolling(activeJobId);
+  } catch (err) {
+    alert("Error: " + (err.message || err));
+    startIngestBtn.disabled = false;
+    startIngestBtn.textContent = "Start indexing";
+    ingestUrlInput.disabled = false;
+    ingestLimitInput.disabled = false;
+  }
+});
+
+function startPolling(jobId) {
+  if (pollTimer) clearInterval(pollTimer);
+  pollJob(jobId);
+  pollTimer = setInterval(() => pollJob(jobId), 1500);
+}
+
+async function pollJob(jobId) {
+  try {
+    const res = await fetch(`/api/ingest/${jobId}`);
+    if (!res.ok) return;
+    const job = await res.json();
+
+    // Stage badge
+    stageBadge.textContent = job.current_stage || job.status;
+    stageBadge.className = "stage-badge";
+    if (job.status === "completed") stageBadge.classList.add("done");
+    if (job.status === "failed") stageBadge.classList.add("error");
+
+    // Progress bar
+    const total = job.total_videos || 0;
+    const processed = job.processed_videos || 0;
+    const skipped = job.duplicates_skipped || 0;
+    const pct = total > 0 ? Math.round((processed / total) * 100) : 0;
+    progressBar.style.width = `${pct}%`;
+    progressCount.textContent = total > 0
+      ? `${processed} / ${total} videos${skipped > 0 ? ` (${skipped} duplicate${skipped > 1 ? 's' : ''} skipped)` : ''}`
+      : "Preparing...";
+    progressPct.textContent = `${pct}%`;
+
+    // Active title
+    if (job.current_video_title) {
+      currentTitleEl.textContent = `▶ ${job.current_video_title}`;
+    } else if (job.status === "completed") {
+      const newlyIndexed = processed - skipped;
+      currentTitleEl.textContent = `✓ Indexed ${job.chunks_indexed} moments across ${newlyIndexed} new video(s)${skipped > 0 ? ` (${skipped} duplicate${skipped > 1 ? 's' : ''} skipped)` : ''}!`;
+    } else if (job.status === "failed") {
+      currentTitleEl.textContent = `✗ Indexing failed: ${job.error || "Unknown error"}`;
+    }
+
+    // Logs
+    if (Array.isArray(job.logs)) {
+      const prevScroll = logConsole.scrollHeight - logConsole.scrollTop;
+      logConsole.textContent = job.logs.join("\n");
+      // Auto-scroll to bottom if user hasn't scrolled up
+      if (prevScroll <= logConsole.clientHeight + 40) {
+        logConsole.scrollTop = logConsole.scrollHeight;
+      }
+    }
+
+    // Handle job completion
+    if (job.status === "completed" || job.status === "failed") {
+      clearInterval(pollTimer);
+      pollTimer = null;
+      doneFooter.hidden = false;
+      refreshStats();
+    }
+  } catch (err) {
+    console.error("Polling error:", err);
+  }
+}
+
+// ---------- theme toggle (light / dark) ----------
+(function () {
+  const root = document.documentElement, btn = $("themeToggle");
+  const apply = (t) => {
+    root.setAttribute("data-theme", t);
+    const next = t === "dark" ? "light" : "dark";
+    btn.setAttribute("aria-label", `Switch to ${next} mode`);
+    btn.title = `Switch to ${next} mode`;
+  };
+  apply(root.getAttribute("data-theme") || "light");
+  btn.addEventListener("click", () => {
+    const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    apply(next);
+    try { localStorage.setItem("p2p-theme", next); } catch (e) {}
+  });
+  // Follow the system setting until the user picks a theme themselves.
+  if (window.matchMedia) {
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
+      let saved = null;
+      try { saved = localStorage.getItem("p2p-theme"); } catch (_) {}
+      if (!saved) apply(e.matches ? "dark" : "light");
+    });
+  }
+})();
+</script>
+</body>
+</html>
